@@ -44,17 +44,10 @@ RUN R -e "BiocManager::install(c('ncdf4', 'mzR', 'MSnbase', 'xcms'), update = FA
 # CRAN. mgcv (also a hard dependency) already ships bundled with base R.
 RUN R -e "remotes::install_github('blosloos/nontargetData')"
 
-# nontarget's optional plothomolplotly() helper pulls in the tidyverse/plotly
-# stack, which is unnecessary for this pipeline. Install a trimmed copy of the
-# source with that helper and its imports removed so the core runtime functions
-# can be installed without the heavy plotting dependency chain.
+# The upstream repository is unavailable; use the archived CRAN release.
 RUN set -eux; \
-    curl -L -o /tmp/nontarget.tar.gz https://github.com/blosloos/nontarget/archive/refs/heads/master.tar.gz; \
-    tar -xzf /tmp/nontarget.tar.gz -C /tmp; \
-    rm -f /tmp/nontarget-master/R/plothomolplotly.R /tmp/nontarget-master/man/plothomolplotly.Rd; \
-    sed -i '/plothomolplotly/d;/plotly/d;/tidyverse/d;/tibble/d;/tidyr/d;/ggplot2/d' /tmp/nontarget-master/NAMESPACE; \
-    R -e "desc_path <- '/tmp/nontarget-master/DESCRIPTION'; desc <- read.dcf(desc_path); desc[, 'Imports'] <- 'enviPat (>= 2.0), nontargetData (>= 1.1), mgcv (>= 1.7-22)'; write.dcf(as.data.frame(desc), file = desc_path)"; \
-    R CMD INSTALL /tmp/nontarget-master
+    curl -fL -o /tmp/nontarget.tar.gz https://cran.r-project.org/src/contrib/Archive/nontarget/nontarget_1.9.tar.gz; \
+    R CMD INSTALL /tmp/nontarget.tar.gz
 
 # 'peakTrAMS' is a private/unpublished package with no public install URL.
 # Place its source tarball (the standard R source-package format produced by
