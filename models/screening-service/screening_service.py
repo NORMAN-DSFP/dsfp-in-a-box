@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import List, Dict, Any, Optional
 import requests
 import json
@@ -36,7 +36,7 @@ SETTINGS_FILE = '/data/processing-settings.json'
 
 # Default screening settings
 DEFAULT_SCREENING_SETTINGS = {
-    'maxConcurrentRequests': 2,
+    'maxConcurrentRequests': 1,
     'substancesBatchSize': 5,
     'requestDelayMs': 100
 }
@@ -80,6 +80,8 @@ class ScreeningRequest(BaseModel):
     filter_by_blanks: bool = True
 
 class SubstanceData(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
     id: str
     name: str
     cas: str
@@ -92,6 +94,45 @@ class SubstanceData(BaseModel):
     compound_mol: str
     compound_adducts: List[str]
     fragments: List[float]
+
+class DirectScreeningRequest(BaseModel):
+    sample_data: Dict[str, Any]
+    substances: List[SubstanceData] = Field(min_length=1, max_length=20)
+    mz_tolerance: float = Field(default=0.005, ge=0.0005, le=0.05)
+    rti_tolerance: float = Field(default=20.0, ge=0, le=100)
+    rti_bounds: Dict[str, Dict[str, float]] = Field(default_factory=lambda: {
+        "min_rti_pos": {"value": 0},
+        "max_rti_pos": {"value": 1000},
+        "min_rti_neg": {"value": 0},
+        "max_rti_neg": {"value": 1000},
+    })
+
+    @field_validator("sample_data")
+    @classmethod
+    def validate_sample_data(cls, value):
+        if value.get("sample_id") in (None, ""):
+            raise ValueError("sample_data.sample_id is required")
+        if not isinstance(value.get("fullscan"), list):
+            raise ValueError("sample_data.fullscan must be an array")
+        peaks = []
+        for index, peak in enumerate(value["fullscan"]):
+            if not isinstance(peak, dict):
+                raise ValueError(f"sample_data.fullscan[{index}] must be an object")
+            normalized = peak.copy()
+            for field in ("mz", "lc_retention_index"):
+                raw = peak.get(field)
+                if field == "lc_retention_index" and raw in (None, ""):
+                    normalized[field] = None
+                    continue
+                try:
+                    number = float(raw)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"sample_data.fullscan[{index}].{field} must be numeric") from exc
+                if isinstance(raw, bool) or not math.isfinite(number) or (field == "mz" and number <= 0):
+                    raise ValueError(f"sample_data.fullscan[{index}].{field} is invalid")
+                normalized[field] = number
+            peaks.append(normalized)
+        return {**value, "fullscan": peaks}
 
 @app.get("/health")
 async def health_check():
@@ -293,6 +334,91 @@ async def screen_sample(request: ScreeningRequest):
         _queued_requests = max(0, _queued_requests - 1)
         logger.error(f"Screening failed: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Screening failed: {str(e)}")
+
+@app.post("/screen/direct")
+async def screen_sample_direct(request: DirectScreeningRequest):
+    """Screen a supplied standard sample JSON without querying Elasticsearch."""
+    global _active_requests, _queued_requests
+
+    settings = load_screening_settings()
+    semaphore = get_or_update_semaphore(settings["maxConcurrentRequests"])
+    sample_id = str(request.sample_data["sample_id"])
+    _queued_requests += 1
+
+    try:
+        async with semaphore:
+            _queued_requests -= 1
+            _active_requests += 1
+            logger.info(
+                "Starting direct screening for sample %s (%s active, %s queued)",
+                sample_id,
+                _active_requests,
+                _queued_requests,
+            )
+            try:
+                primary_results = build_direct_primary_results(request.sample_data)
+                fragment_data = [{
+                    "_id": sample_id,
+                    "_source": request.sample_data,
+                }]
+                results = await process_results(
+                    request,
+                    request.sample_data,
+                    request.substances,
+                    primary_results,
+                    request.rti_bounds,
+                    fragment_data,
+                )
+                missing_rti = sum(peak["lc_retention_index"] is None for peak in request.sample_data["fullscan"])
+                warnings = []
+                if missing_rti:
+                    warning = (
+                        f"{missing_rti} sample peaks have no LC retention index. "
+                        "These peaks cannot match searches that require RTI filtering."
+                    )
+                    logger.warning("Direct screening sample %s: %s", sample_id, warning)
+                    warnings.append(warning)
+                return {
+                    "results": results,
+                    "substance_count": len(request.substances),
+                    "sample_id": sample_id,
+                    "success": True,
+                    "warnings": warnings,
+                }
+            finally:
+                _active_requests -= 1
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _queued_requests = max(0, _queued_requests - 1)
+        logger.exception("Direct screening failed for sample %s", sample_id)
+        raise HTTPException(status_code=502, detail=f"Direct screening failed: {exc}") from exc
+
+def build_direct_primary_results(sample_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Represent one sample as the hit structure used by the scoring pipeline."""
+    sample_id = str(sample_data["sample_id"])
+    source = {
+        key: value
+        for key, value in sample_data.items()
+        if key not in ("fullscan", "data_independent")
+    }
+    source.setdefault("id", sample_id)
+    inner_hits = [
+        {"_source": peak}
+        for peak in sample_data.get("fullscan", [])
+        if isinstance(peak, dict)
+    ]
+    return [{
+        "_id": sample_id,
+        "_source": source,
+        "inner_hits": {
+            "fullscan": {
+                "hits": {
+                    "hits": inner_hits,
+                },
+            },
+        },
+    }]
 
 async def get_substance_data(substances: List[str]) -> List[SubstanceData]:
     """Get substance data from compounds index"""
@@ -624,7 +750,7 @@ async def perform_primary_search(request: ScreeningRequest, sample_data: Dict[st
         logger.error(f"Primary search failed: {str(e)}")
         return []
 
-async def process_results(request: ScreeningRequest, sample_data: Dict[str, Any], substance_data: List[SubstanceData], primary_results, rti_bounds):
+async def process_results(request, sample_data: Dict[str, Any], substance_data: List[SubstanceData], primary_results, rti_bounds, fragment_data=None):
     """Process search results and calculate scores"""
     final_results = []
     
@@ -650,11 +776,17 @@ async def process_results(request: ScreeningRequest, sample_data: Dict[str, Any]
                     
                     # Calculate RTI tolerance window
                     if substance.model_coverage == 'covered':
+                        if rti_obs is None:
+                            continue
                         rti_window = request.rti_tolerance * (rti_bounds['max_rti_pos']['value'] - rti_bounds['min_rti_pos']['value']) * 0.01 / 2 if substance.ionization == 'Positive' else request.rti_tolerance * (rti_bounds['max_rti_neg']['value'] - rti_bounds['min_rti_neg']['value']) * 0.01 / 2
                         rti_match = abs(rti_obs - substance.lc_rti) <= rti_window
+                    elif substance.model_coverage == 'experimental':
+                        if rti_obs is None:
+                            continue
+                        rti_window = 50 * (rti_bounds['max_rti_pos']['value'] - rti_bounds['min_rti_pos']['value']) * 0.01 / 2 if substance.ionization == 'Positive' else 50 * (rti_bounds['max_rti_neg']['value'] - rti_bounds['min_rti_neg']['value']) * 0.01 / 2
+                        rti_match = abs(rti_obs - substance.lc_rti) <= rti_window
                     else:
-                        # For experimental or outside, use broader tolerance
-                        rti_match = True  # Accept all RTI values for now
+                        rti_match = True
                     
                     if mz_match and rti_match:
                         matching_inner_hits.append(inner_hit)
@@ -677,12 +809,14 @@ async def process_results(request: ScreeningRequest, sample_data: Dict[str, Any]
             
             
             # Get fragment data
-            fragment_data = await get_fragment_data(request, substance_hits)
+            current_fragment_data = fragment_data
+            if current_fragment_data is None:
+                current_fragment_data = await get_fragment_data(request, substance_hits)
             
             # Calculate scores
             rti_scores = await calculate_rti_scores(substance_hits, substance.lc_rti)
             mz_scores = await calculate_mz_scores(substance_hits, substance.mz, request.mz_tolerance)
-            fragment_scores = await calculate_fragment_scores(substance_hits, fragment_data, substance.fragments, request.mz_tolerance)
+            fragment_scores = await calculate_fragment_scores(substance_hits, current_fragment_data, substance.fragments, request.mz_tolerance)
             
             # Call external services
             spectral_similarity_scores = await call_spectral_similarity(substance_hits, substance)
@@ -781,13 +915,15 @@ async def calculate_rti_scores(hits, rti_exp):
         for inner_hit in inner_hits:
             source = inner_hit.get('_source', {})
             rti_obs = source.get('lc_retention_index', 0)
+            if rti_obs is None:
+                continue
             score = 1 - (abs(rti_exp - rti_obs) / 1000)
             rti_scores.append(score)
         
         if rti_scores:
             scores.append(round(max(rti_scores) * 100, 2))
         else:
-            scores.append(0)
+            scores.append(None)
     
     return scores
 
@@ -992,7 +1128,7 @@ async def call_genform(hits, substance, tolerance):
             
             if not inner_hits:
                 scores["isotopic_fit"].append(None)
-                scores["molecular_formula"].append(None)
+                scores["molecular_formula_fit"].append(None)
                 continue
                 
             # Get the first inner hit data

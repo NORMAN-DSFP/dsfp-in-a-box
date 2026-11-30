@@ -37,6 +37,63 @@ Main screening endpoint that processes a sample against specified substances. Th
 }
 ```
 
+### `POST /screen/direct`
+
+Screens one supplied standard sample JSON document without reading samples,
+compounds, or RTI bounds from Elasticsearch. This endpoint is intended for the
+public DSFP Deep Search orchestrator.
+
+```json
+{
+  "sample_data": {
+    "sample_id": 123,
+    "collection_id": 10,
+    "fullscan": [],
+    "data_independent": []
+  },
+  "substances": [
+    {
+      "id": "NS00000001",
+      "name": "Example",
+      "cas": "",
+      "smiles": "",
+      "lc_rti": 500,
+      "model_coverage": "covered",
+      "ionization": "Positive",
+      "exp_records": [],
+      "mz": 100.1,
+      "compound_mol": "",
+      "compound_adducts": ["[M+H]+"],
+      "fragments": [50.1]
+    }
+  ],
+  "mz_tolerance": 0.005,
+  "rti_tolerance": 20,
+  "rti_bounds": {
+    "min_rti_pos": {"value": 0},
+    "max_rti_pos": {"value": 1000},
+    "min_rti_neg": {"value": 0},
+    "max_rti_neg": {"value": 1000}
+  }
+}
+```
+
+The request accepts 1-20 substances. `sample_data.sample_id` and a `fullscan`
+array are required. Matching is performed directly against the supplied
+`fullscan` and `data_independent` arrays. The downstream GenForm,
+semiquantification, and spectral-similarity services are still used for their
+respective scores.
+
+Peak `mz` and `lc_retention_index` values may be numbers or numeric strings;
+invalid/nonfinite values are rejected. Empty or null LC RTIs remain missing
+measurements, not zero: those peaks cannot satisfy covered/experimental RTI
+filters. Responses include a `warnings` array explaining missing LC RTIs.
+When RTI filtering is not required, missing RTI scores are returned as null.
+Direct results include an `id` derived from `sample_id` when the supplied
+standard JSON has no `id`, so Drupal's result table and CSV retain the sample
+identifier. Molecular-formula scores use the `molecular_formula_fit` key and
+are null when unavailable.
+
 **Parameters:**
 - `sample_id` (required): Sample identifier to retrieve from the screening index
 - `substances` (required): List of substance names/IDs to search for
@@ -88,7 +145,7 @@ Main screening endpoint that processes a sample against specified substances. Th
 
 The screening service depends on the following services:
 
-1. **Elasticsearch**: For substance and sample data queries
+1. **Elasticsearch**: Required only by the legacy `/screen` endpoint
 2. **Semiquantification Service**: For concentration calculations (port 8001)
 3. **Spectral Similarity Service**: For spectral matching (port 8002)
 
@@ -105,14 +162,17 @@ The service uses these environment variables:
 
 ## Docker Configuration
 
-The service runs on port 8003 and is configured in docker-compose.yml:
+The service listens on port 8003 and is published only on the host loopback
+interface. A host-run DSFP backend can call `http://127.0.0.1:8003`, while
+remote callers cannot bypass its queue, rate limits, and anti-automation
+checks.
 
 ```yaml
 models-screening-service:
   build: ./models/screening-service
   container_name: dsfp-screening-service
   ports:
-    - "${SCREENING_SERVICE_PORT:-8003}:${SCREENING_SERVICE_PORT:-8003}"
+    - "127.0.0.1:${SCREENING_SERVICE_PORT:-8003}:8003"
   env_file:
     - ./.env
   depends_on:
@@ -167,10 +227,10 @@ const results = response.data;
 
 ## Testing
 
-Run the test script to verify the service is working:
+Run the service tests:
 
 ```bash
-python test_screening.py
+pytest -q
 ```
 
 ## Key Differences from Original JS Function
