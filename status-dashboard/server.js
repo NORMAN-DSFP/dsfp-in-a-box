@@ -7,6 +7,7 @@ const fs = require('fs');
 const StreamZip = require('node-stream-zip');
 const axios = require('axios');
 const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { createDsfpUpdater } = require('./dsfp-updater');
 
 const app = express();
 const PORT = process.env.STATUS_DASHBOARD_PORT || 3008;
@@ -500,6 +501,60 @@ app.get('/api/system', async (req, res) => {
             success: false,
             error: error.message
         });
+    }
+});
+
+// Version check & safe in-place git updater
+const DSFP_REPO_PATH = process.env.DSFP_REPO_PATH || (fs.existsSync('/repo/.git') ? '/repo' : path.resolve(__dirname, '..'));
+const dsfpUpdater = createDsfpUpdater({ repoPath: DSFP_REPO_PATH });
+
+app.get('/api/system/version', async (req, res) => {
+    try {
+        const force = req.query.force === '1' || req.query.force === 'true';
+        const info = await dsfpUpdater.checkForUpdate({ force });
+        res.json({ success: true, ...info });
+    } catch (error) {
+        console.error('Error checking version:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/system/update', async (req, res) => {
+    try {
+        const targetTag = req.body && req.body.targetTag ? String(req.body.targetTag).trim() : undefined;
+        const result = await dsfpUpdater.applyUpdate({ targetTag });
+
+        // Restart any bind-mounted helper services that changed (e.g. screening-service)
+        if (result.restartServices.includes('models-screening-service')) {
+            try {
+                await docker.getContainer('dsfp-screening-service').restart();
+            } catch (e) {
+                console.warn('[updater] Could not restart dsfp-screening-service:', e.message);
+            }
+        }
+
+        // If running in Docker and dashboard files changed, schedule a graceful self-restart
+        // after the response flushes so the new code takes effect immediately.
+        const runningInDocker = fs.existsSync('/.dockerenv');
+        const restartingDashboard = runningInDocker &&
+            (result.restartServices.includes('status-dashboard') || result.changedFilesCount > 0);
+
+        res.json({
+            success: true,
+            ...result,
+            restartingDashboard
+        });
+
+        if (restartingDashboard) {
+            setTimeout(() => {
+                docker.getContainer('status-dashboard').restart().catch(err => {
+                    console.error('[updater] Self-restart failed:', err.message);
+                });
+            }, 1500);
+        }
+    } catch (error) {
+        console.error('Error applying update:', error);
+        res.status(error.status || 500).json({ success: false, error: error.message });
     }
 });
 

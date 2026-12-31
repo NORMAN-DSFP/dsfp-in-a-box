@@ -57,59 +57,6 @@
             overflow: hidden;
         }
 
-        .tab-shell {
-            margin-top: 2rem;
-        }
-
-        .tab-bar {
-            display: flex;
-            gap: 0.5rem;
-            margin-bottom: 1rem;
-            flex-wrap: wrap;
-            padding: 0.45rem;
-            border-radius: var(--tblr-border-radius-lg, 0.75rem);
-            background: var(--tblr-bg-surface-secondary, #eef3f8);
-            border: 1px solid var(--tblr-border-color, #dbe5ee);
-            box-shadow: var(--tblr-box-shadow-sm, 0 2px 4px rgba(0,0,0,0.04));
-            width: 100%;
-            justify-content: center;
-        }
-
-        .tab-btn {
-            appearance: none;
-            border: 1px solid transparent;
-            background: transparent;
-            color: var(--tblr-secondary-color, #516173);
-            padding: 0.7rem 1rem;
-            border-radius: var(--tblr-border-radius, 0.5rem);
-            cursor: pointer;
-            font-weight: 600;
-            width: 250px;
-            transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
-        }
-
-        .tab-btn:hover {
-            background: var(--tblr-card-bg, #fff);
-            color: var(--tblr-body-color, #173b57);
-            border-color: var(--tblr-border-color, #dbe5ee);
-            transform: translateY(-1px);
-        }
-
-        .tab-btn.active {
-            background: var(--tblr-primary, #3498db);
-            color: var(--tblr-white, #fff);
-            border-color: var(--tblr-primary, #3498db);
-            box-shadow: var(--tblr-box-shadow, 0 8px 18px rgba(7, 97, 150, 0.18));
-        }
-
-        .tab-panel {
-            display: none;
-        }
-
-        .tab-panel.active {
-            display: block;
-        }
-
         .tab-note {
             margin-bottom: 1rem;
             color: var(--tblr-secondary-color, #516173);
@@ -989,111 +936,50 @@
             </div>
         </div>
 
-        <div class="tab-shell">
-            <div class="tab-bar" role="tablist" aria-label="Data loader tabs">
-                <button class="tab-btn active" id="dsfpDataTabBtn" type="button" role="tab" aria-selected="true" aria-controls="dsfpDataPanel">DSFP data</button>
-                <button class="tab-btn" id="localDataTabBtn" type="button" role="tab" aria-selected="false" aria-controls="localDataPanel">Local data</button>
+        <div class="card" id="dsfpDataPanel">
+            <div class="section-header">
+                <h2><i data-lucide="layers-3" class="icon-md"></i> DSFP Data</h2>
+                <span>Collections load automatically after sign-in</span>
             </div>
+            <div class="section-content">
+                <p class="tab-note">Pick one of the DSFP collections below, then view its sample records. Please note that you are only able to process samples from collections you own at this point.</p>
 
-            <div class="tab-panel" id="localDataPanel" role="tabpanel" aria-labelledby="localDataTabBtn">
-                <div id="uploadSectionContainer">
-                    <div class="card">
-                        <div class="section-header">
-                            <h2><i data-lucide="package" class="icon-md"></i> Load ZIP File</h2>
-                            <span>Maximum file size: 5GB</span>
+                <div class="file-info" id="collectionSamplesPanel" style="display:none; margin-top:1rem;">
+                    <h3><i data-lucide="layers" class="icon-sm"></i> View DSFP Collection Samples</h3>
+                    <div class="collection-control-row">
+                        <select id="collectionSelect" class="form-select">
+                            <option value="">— Sign in to load your collections —</option>
+                        </select>
+                        <div id="batchRunControls" class="batch-run-controls" style="display:none;">
+                            <span>Run</span>
+                            <select id="batchOperationSelect" class="form-select">
+                                <option value="parse">Process signal</option>
+                                <option value="componentize">Componentize</option>
+                                <option value="jsoncreate">Compile output</option>
+                                <option value="prepare">Prepare for screening</option>
+                            </select>
+                            <span>on</span>
+                            <select id="batchScopeSelect" class="form-select">
+                                <option value="remaining">Remaining samples</option>
+                                <option value="all">All samples</option>
+                            </select>
+                            <button id="batchRunBtn" class="btn btn-success">
+                                <i data-lucide="play" class="icon-sm"></i>
+                                Run
+                            </button>
+                            <button id="batchStopBtn" class="btn btn-danger" style="display:none;">
+                                <i data-lucide="square" class="icon-sm"></i>
+                                Stop
+                            </button>
                         </div>
-
-                        <div class="section-content">
-                            <div class="system-info">
-                                <h4><i data-lucide="info" class="icon-sm"></i> Load your collection data</h4>
-                                <ol style="padding-left: 20px;">
-                                    <li>Visit the DSFP online (<strong><a href="https://dsfp.norman-data.eu">https://dsfp.norman-data.eu</a></strong>).</li>
-                                    <li>Proceed to <strong>login</strong> (<a href="https://dsfp.norman-data.eu/user/login">https://dsfp.norman-data.eu/user/login</a>).</li>
-                                    <li>Access your <strong>collections screen</strong> (<a href="https://dsfp.norman-data.eu/user/collections">https://dsfp.norman-data.eu/user/collections</a>).</li>
-                                    <li>Click to view the <strong>samples screen</strong> of your collection.</li>
-                                    <li>Click on <strong>Download samples in JSON</strong> to get the ZIP file of your collection.</li>
-                                </ol>
-                            </div><br/>
-                            <div class="upload-area" id="uploadArea">
-                                <div class="upload-icon"><i data-lucide="package" class="icon-xl" style="width: 48px; height: 48px;"></i></div>
-                                <div class="upload-text">Drag and drop your ZIP file here</div>
-                                <div class="upload-subtext">or click to browse files (max 5GB)</div>
-                                <input type="file" id="fileInput" class="file-input" accept=".zip" />
-                            </div>
-
-                            <div class="progress-container" id="progressContainer">
-                                <div class="progress-bar">
-                                    <div class="progress-fill" id="progressFill"></div>
-                                </div>
-                                <div class="progress-text" id="progressText">Loading...</div>
-                            </div>
-
-                            <div class="message error-message" id="errorMessage">
-                                <h4><i data-lucide="x-circle" class="icon-sm"></i> Loading Error</h4>
-                                <p id="errorText"></p>
-                            </div>
-
-                            <div class="message success-message" id="successMessage">
-                                <h4><i data-lucide="check-circle" class="icon-sm"></i> Loading Successful!</h4>
-                                <p id="successText"></p>
-                            </div>
-
-                            <div class="file-info" id="fileInfo">
-                                <h3><i data-lucide="clipboard" class="icon-sm"></i> Extracted Files</h3>
-                                <div class="file-list" id="fileList"></div>
-                            </div>
-                        </div>
+                        <button id="synchronizeBtn" class="btn btn-primary" style="display:none; margin-left:0.5rem;">
+                            <i data-lucide="refresh-cw" class="icon-sm"></i>
+                            Synchronize data
+                        </button>
                     </div>
-                </div>
-            </div>
-
-            <div class="tab-panel active" id="dsfpDataPanel" role="tabpanel" aria-labelledby="dsfpDataTabBtn">
-                <div class="card">
-                    <div class="section-header">
-                        <h2><i data-lucide="layers-3" class="icon-md"></i> DSFP Data</h2>
-                        <span>Collections load automatically after sign-in</span>
-                    </div>
-                    <div class="section-content">
-                        <p class="tab-note">Pick one of the DSFP collections below, then view its sample records. Please note that you are only able to process samples from collections you own at this point.</p>
-
-                        <div class="file-info" id="collectionSamplesPanel" style="display:none; margin-top:1rem;">
-                            <h3><i data-lucide="layers" class="icon-sm"></i> View DSFP Collection Samples</h3>
-                            <div class="collection-control-row">
-                                <select id="collectionSelect" class="form-select">
-                                    <option value="">— Sign in to load your collections —</option>
-                                </select>
-                                <div id="batchRunControls" class="batch-run-controls" style="display:none;">
-                                    <span>Run</span>
-                                    <select id="batchOperationSelect" class="form-select">
-                                        <option value="parse">Process signal</option>
-                                        <option value="componentize">Componentize</option>
-                                        <option value="jsoncreate">Compile output</option>
-                                        <option value="prepare">Prepare for screening</option>
-                                    </select>
-                                    <span>on</span>
-                                    <select id="batchScopeSelect" class="form-select">
-                                        <option value="remaining">Remaining samples</option>
-                                        <option value="all">All samples</option>
-                                    </select>
-                                    <button id="batchRunBtn" class="btn btn-success">
-                                        <i data-lucide="play" class="icon-sm"></i>
-                                        Run
-                                    </button>
-                                    <button id="batchStopBtn" class="btn btn-danger" style="display:none;">
-                                        <i data-lucide="square" class="icon-sm"></i>
-                                        Stop
-                                    </button>
-                                </div>
-                                <button id="synchronizeBtn" class="btn btn-primary" style="display:none; margin-left:0.5rem;">
-                                    <i data-lucide="refresh-cw" class="icon-sm"></i>
-                                    Synchronize data
-                                </button>
-                            </div>
-                            <div id="samplesContainer" style="margin-top:1rem; display:none;">
-                                <div style="overflow:visible; max-height:none; border:1px solid var(--tblr-border-color, #ecf0f1); border-radius:var(--tblr-border-radius, 0.5rem); background:var(--tblr-card-bg, white); padding:0.5rem;">
-                                    <table id="samplesTable" data-sortable="true" style="width:100%; border-collapse:collapse; font-size:0.9rem;"></table>
-                                </div>
-                            </div>
+                    <div id="samplesContainer" style="margin-top:1rem; display:none;">
+                        <div style="overflow:visible; max-height:none; border:1px solid var(--tblr-border-color, #ecf0f1); border-radius:var(--tblr-border-radius, 0.5rem); background:var(--tblr-card-bg, white); padding:0.5rem;">
+                            <table id="samplesTable" data-sortable="true" style="width:100%; border-collapse:collapse; font-size:0.9rem;"></table>
                         </div>
                     </div>
                 </div>
@@ -1105,17 +991,6 @@
         // Global variable to store the data path from the server
         let dataPath = '';
         
-        const uploadArea = document.getElementById('uploadArea');
-        const fileInput = document.getElementById('fileInput');
-        const progressContainer = document.getElementById('progressContainer');
-        const progressFill = document.getElementById('progressFill');
-        const progressText = document.getElementById('progressText');
-        const errorMessage = document.getElementById('errorMessage');
-        const errorText = document.getElementById('errorText');
-        const successMessage = document.getElementById('successMessage');
-        const successText = document.getElementById('successText');
-        const fileInfo = document.getElementById('fileInfo');
-        const fileList = document.getElementById('fileList');
         const storageInfoBtn = document.getElementById('storageInfoBtn');
         const storageInfoPopover = document.getElementById('storageInfoPopover');
         const popoverBackdrop = document.createElement('div');
@@ -1139,41 +1014,6 @@
 
         popoverBackdrop.addEventListener('click', () => setStorageInfoOpen(false));
         document.addEventListener('click', () => setStorageInfoOpen(false));
-
-        // Hide messages initially
-        function hideMessages() {
-            errorMessage.style.display = 'none';
-            successMessage.style.display = 'none';
-            fileInfo.style.display = 'none';
-            progressContainer.style.display = 'none';
-            setStorageInfoOpen(false);
-        }
-
-        // Show error message
-        function showError(message) {
-            hideMessages();
-            errorText.textContent = message;
-            errorMessage.style.display = 'block';
-            uploadArea.classList.remove('uploading');
-        }
-
-        // Show success message
-        function showSuccess(message, files = []) {
-            hideMessages();
-            successText.textContent = message;
-            successMessage.style.display = 'block';
-            
-            if (files.length > 0) {
-                fileList.innerHTML = files.map(file => 
-                    `<div class="file-item"><i data-lucide="file" class="icon-sm"></i> ${file}</div>`
-                ).join('');
-                fileInfo.style.display = 'block';
-                lucide.createIcons();
-            }
-            
-            uploadArea.classList.remove('uploading');
-            loadDataStatus(); // Refresh data status after successful upload
-        }
 
         // Load data status
         function loadDataStatus() {
@@ -1211,141 +1051,10 @@
             return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
         }
 
-        // Handle file upload
-        function uploadFile(file) {
-            if (!file) {
-                showError('Please select a file to upload.');
-                return;
-            }
-
-            if (!file.name.toLowerCase().endsWith('.zip')) {
-                showError('Please select a ZIP file.');
-                return;
-            }
-
-            // File size limit matches server (5GB)
-            if (file.size > 5 * 1024 * 1024 * 1024) {
-                showError('File size exceeds 5GB limit. Please select a smaller file.');
-                return;
-            }
-
-            hideMessages();
-            progressContainer.style.display = 'block';
-            uploadArea.classList.add('uploading');
-
-            const formData = new FormData();
-            formData.append('zipFile', file);
-
-            const xhr = new XMLHttpRequest();
-
-            xhr.upload.addEventListener('progress', (e) => {
-                if (e.lengthComputable) {
-                    const percentComplete = (e.loaded / e.total) * 100;
-                    progressFill.style.width = percentComplete + '%';
-                    progressText.textContent = `Uploading: ${Math.round(percentComplete)}%`;
-                }
-            });
-
-            xhr.addEventListener('load', () => {
-                if (xhr.status === 200) {
-                    try {
-                        const response = JSON.parse(xhr.responseText);
-                        if (response.success) {
-                            showSuccess(
-                                `File uploaded and extracted successfully! ${response.fileCount || 0} files extracted.`,
-                                response.files || []
-                            );
-                        } else {
-                            showError(response.error || 'Upload failed. Please try again.');
-                        }
-                    } catch (e) {
-                        console.log('Server response:', xhr.responseText);
-                        // Handle HTML error responses (like multer errors)
-                        if (xhr.responseText.includes('<!DOCTYPE') || xhr.responseText.includes('<html')) {
-                            showError('Server error occurred. The file may be too large (max 5GB) or there was a server issue. Please try a smaller file.');
-                        } else {
-                            showError('Invalid response from server. Please try again.');
-                        }
-                    }
-                } else {
-                    showError(`Upload failed with status ${xhr.status}. Please try again.`);
-                }
-            });
-
-            xhr.addEventListener('error', () => {
-                showError('Network error occurred. Please check your connection and try again.');
-            });
-
-            xhr.addEventListener('timeout', () => {
-                showError('Upload timed out. Please try again with a smaller file.');
-            });
-
-            xhr.timeout = 1800000; // 30 minutes timeout for large files
-            xhr.open('POST', '/api/upload');
-            xhr.send(formData);
-        }
-
-        // Click to upload
-        uploadArea.addEventListener('click', () => {
-            if (!uploadArea.classList.contains('uploading')) {
-                fileInput.click();
-            }
-        });
-
-        // File input change
-        fileInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            uploadFile(file);
-        });
-
-        // Drag and drop functionality
-        uploadArea.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            uploadArea.classList.add('dragover');
-        });
-
-        uploadArea.addEventListener('dragleave', (e) => {
-            e.preventDefault();
-            uploadArea.classList.remove('dragover');
-        });
-
-        uploadArea.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadArea.classList.remove('dragover');
-            
-            if (uploadArea.classList.contains('uploading')) {
-                return;
-            }
-
-            const files = e.dataTransfer.files;
-            if (files.length > 0) {
-                uploadFile(files[0]);
-            }
-        });
-
         // Initialize
-        hideMessages();
+        setStorageInfoOpen(false);
         loadDataStatus();
         checkInitialSyncStatus();
-
-        // Tab wiring
-        const localDataTabBtn = document.getElementById('localDataTabBtn');
-        const dsfpDataTabBtn = document.getElementById('dsfpDataTabBtn');
-        const localDataPanel = document.getElementById('localDataPanel');
-        const dsfpDataPanel = document.getElementById('dsfpDataPanel');
-
-        function activateTab(tabName) {
-            const isLocal = tabName === 'local';
-            localDataTabBtn.classList.toggle('active', isLocal);
-            dsfpDataTabBtn.classList.toggle('active', !isLocal);
-            localDataTabBtn.setAttribute('aria-selected', String(isLocal));
-            dsfpDataTabBtn.setAttribute('aria-selected', String(!isLocal));
-            localDataPanel.classList.toggle('active', isLocal);
-            dsfpDataPanel.classList.toggle('active', !isLocal);
-        }
-
-        localDataTabBtn.addEventListener('click', () => activateTab('local'));
-        dsfpDataTabBtn.addEventListener('click', () => activateTab('dsfp'));
 
         // Wire up collection -> samples UI
         const collectionSelect = document.getElementById('collectionSelect');
@@ -1838,7 +1547,11 @@
                     const data = await resp.json();
                     if (!data.success) throw new Error(data.error || 'Could not start job');
                     if (processingCell) processingCell.innerHTML = '<span>Processing… <i data-lucide="wrench" class="icon-sm"></i></span>';
-                    await pollJobStatus(data.jobId);
+                    await pollJobStatus(data.jobId, (jobData) => {
+                        if (!processingCell) return;
+                        processingCell.innerHTML = formatJobProgressHtml(jobData);
+                        if (window.lucide) lucide.createIcons();
+                    });
                 }
 
                 if (processingCell) processingCell.innerHTML = '<span>Refreshing…</span>';
@@ -1877,23 +1590,60 @@
             }
         }
 
-        function pollJobStatus(jobId) {
-            const maxAttempts = 240; // 240 x 5s = 20 minutes
+        function formatJobProgressHtml(jobData) {
+            const phase = jobData && jobData.phase;
+            if (phase === 'rate_limited') {
+                let msg = jobData.statusMessage || 'Rate limited — waiting to retry…';
+                if (jobData.retryAt) {
+                    const remainingSec = Math.max(1, Math.ceil((jobData.retryAt - Date.now()) / 1000));
+                    const mins = Math.floor(remainingSec / 60);
+                    const secs = remainingSec % 60;
+                    const eta = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+                    msg = `Rate limited — retrying in ${eta}`;
+                }
+                return `<span style="color:#d35400;" title="DSFP download rate limit active">${escapeHtml(msg)} <i data-lucide="clock" class="icon-sm"></i></span>`;
+            }
+            if (phase === 'queued_download') {
+                const msg = jobData.statusMessage || 'Queued for download…';
+                return `<span>${escapeHtml(msg)} <i data-lucide="hourglass" class="icon-sm"></i></span>`;
+            }
+            if (phase === 'downloading') {
+                const msg = jobData.statusMessage || 'Downloading mzML…';
+                return `<span>${escapeHtml(msg)} <i data-lucide="download" class="icon-sm"></i></span>`;
+            }
+            if (phase === 'uploading') {
+                return '<span>Uploading output… <i data-lucide="upload" class="icon-sm"></i></span>';
+            }
+            return '<span>Processing… <i data-lucide="wrench" class="icon-sm"></i></span>';
+        }
+
+        function pollJobStatus(jobId, onProgress) {
+            const maxProcessingAttempts = 240; // 240 x 5s = 20 minutes of active processing
             return new Promise((resolve, reject) => {
-                let attempts = 0;
+                let processingAttempts = 0;
+                let errorAttempts = 0;
                 function poll() {
-                    attempts++;
                     fetch('/api/jobs/' + encodeURIComponent(jobId) + '/status')
                         .then(r => r.json())
                         .then(data => {
+                            errorAttempts = 0;
                             if (!data.success) { reject(new Error(data.error || 'Job status unavailable')); return; }
+                            if (typeof onProgress === 'function') onProgress(data);
                             if (data.state === 'completed') { resolve(); return; }
                             if (data.state === 'failed') { reject(new Error(data.error || 'Job failed')); return; }
-                            if (attempts >= maxAttempts) { reject(new Error('Timed out waiting for job to finish')); return; }
+                            // Do not count queued or rate-limit wait time against the active processing timeout.
+                            if (data.phase !== 'rate_limited' && data.phase !== 'queued_download') {
+                                processingAttempts++;
+                            }
+                            if (processingAttempts >= maxProcessingAttempts) {
+                                reject(new Error('Timed out waiting for job to finish'));
+                                return;
+                            }
                             setTimeout(poll, 5000);
                         })
                         .catch(err => {
-                            if (attempts >= maxAttempts) { reject(err); return; }
+                            errorAttempts++;
+                            if (errorAttempts >= 12) { reject(err); return; }
                             setTimeout(poll, 5000);
                         });
                 }

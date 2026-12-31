@@ -75,36 +75,51 @@ parse<-function(collection_id, sample_id){
     
     input$Institute<-paste0(instrument$organisation_abbreviation,collapse="_")
     mzML_files_for_revision <-files[w,-1]
-    
-    
+
+    # Extract the bare mzML filename from either a Drupal /file_download?file=...
+    # URL (percent-encoded or unencoded) or a legacy direct S3 URL.
+    extract_mzml_filename <- function(raw_url) {
+      if (is.na(raw_url) || !nzchar(trimws(raw_url))) return(NA_character_)
+      u <- trimws(raw_url)
+      if (grepl("[?&]file=", u)) {
+        file_param <- sub(".*[?&]file=([^&]+).*", "\\1", u)
+        u <- utils::URLdecode(file_param)
+      } else {
+        u <- sub("\\?.*$", "", u)
+        u <- utils::URLdecode(u)
+      }
+      parts <- unlist(strsplit(u, "/"))
+      parts <- parts[nzchar(parts)]
+      if (length(parts) == 0) return(NA_character_)
+      parts[length(parts)]
+    }
+
+    # Note: parse only runs xcmsSet() on fullscanpositive. We still populate the
+    # DDA/DIA metadata fields in `input` so parse.RData remains identical for
+    # downstream steps, but we do NOT download unused DDA/DIA files here.
+
     #Data dependent file
     input$datadependentpositive<-mzML_files_for_revision$data_dependent
     if(!is.na(input$datadependentpositive)){
       input$doyouhavedatadependentpositivetosubmit<-"Yes"
-      
-      input$datadependentpositive_local <- strsplit(unlist(lapply(strsplit(input$datadependentpositive,"/"),function(x){ x[length(x)]})),"\\?VersionId=")[[1]][1]
-      download.file(url=input$datadependentpositive, destfile=paste0(mzML_folder, input$datadependentpositive_local))
-      
+      input$datadependentpositive_local <- extract_mzml_filename(input$datadependentpositive)
     } else {
       input$doyouhavedatadependentpositivetosubmit<-"No"
     }
     
     #Data independent file(s)
     if(!is.na(files$files_per_collision_channel[w])){
-      input$howmanychannelsinpositiveionization<-sum(grepl(x=unlist(strsplit(files$files_per_collision_channel[w],"\n")), pattern="https:"))
-      a<-trimws(unlist(strsplit(files$files_per_collision_channel[w],"\n")),"both")
-      a<-gsub(x=a,pattern=":https:",replacement="https:")
+      raw_lines <- trimws(unlist(strsplit(files$files_per_collision_channel[w],"\n")),"both")
+      a <- gsub(x=raw_lines, pattern=":https:", replacement="https:")
+      is_url_line <- grepl("^(https?:|/file_download|s3://)", a)
+      input$howmanychannelsinpositiveionization <- sum(is_url_line)
       k<-1
       p<-1
       r<-1
       for(k in 1:length(a)){
-        if(grepl(a[k],pattern="https:")){
+        if(is_url_line[k]){
           input[[paste0("Paths_DataIndependentFiles_POS",p)]]<-a[k]
-          
-          input[[paste0("dataindependentpositive_local",p)]]<-strsplit(unlist(lapply(strsplit(a[k],"/"),function(x){ x[length(x)]})),"\\?VersionId=")[[1]][1]
-          
-          download.file(url=input[[paste0("Paths_DataIndependentFiles_POS",p)]], 
-                        destfile=paste0(mzML_folder,  input[[paste0("dataindependentpositive_local",p)]]))
+          input[[paste0("dataindependentpositive_local",p)]]<-extract_mzml_filename(a[k])
           p<-p+1
         } else {
           input[[paste0("DataIndependent_channel",r)]]<-a[k]
@@ -112,11 +127,8 @@ parse<-function(collection_id, sample_id){
         }
       }
     } else if(!is.na(files$data_independent[w])){
-      input[[paste0("dataindependentpositive_local",1)]]<-strsplit(unlist(lapply(strsplit(files$data_independent[w],"/"),function(x){ x[length(x)]})),"\\?VersionId=")[[1]][1]
+      input[[paste0("dataindependentpositive_local",1)]]<-extract_mzml_filename(files$data_independent[w])
       input[[paste0("DataIndependent_channel",1)]]<-"20"
-      
-      download.file(url=files$data_independent[w],
-                    destfile=paste0(mzML_folder,  input[[paste0("dataindependentpositive_local",1)]]))
     }
     
     #Full scan file
@@ -148,8 +160,23 @@ parse<-function(collection_id, sample_id){
       input$fullscanpositive <- mzML_files_for_revision$data_fullscan
     }
     
-    input$fullscanpositive_local <- strsplit(unlist(lapply(strsplit(input$fullscanpositive,"/"),function(x){ x[length(x)]})),"\\?VersionId=")[[1]][1]
-    if(!is.na(input$fullscanpositive)) download.file(url=input$fullscanpositive, destfile=paste0(mzML_folder,input$fullscanpositive_local))
+    input$fullscanpositive_local <- extract_mzml_filename(input$fullscanpositive)
+    if(!is.na(input$fullscanpositive)) {
+      staged_fullscan <- Sys.getenv("DSFP_STAGED_FULLSCAN", unset = "")
+      dest_fullscan <- paste0(mzML_folder, input$fullscanpositive_local)
+      if (nzchar(staged_fullscan) && file.exists(staged_fullscan)) {
+        cat("Using pre-staged full-scan mzML:", staged_fullscan, "\n")
+        ok <- file.symlink(staged_fullscan, dest_fullscan)
+        if (!isTRUE(ok)) {
+          ok <- file.copy(staged_fullscan, dest_fullscan, overwrite = TRUE)
+        }
+        if (!isTRUE(ok) || !file.exists(dest_fullscan)) {
+          stop("Failed to stage full-scan mzML from ", staged_fullscan)
+        }
+      } else {
+        download.file(url=input$fullscanpositive, destfile=dest_fullscan, mode="wb")
+      }
+    }
     
     input$mDaORppm_POS<-instrument_setups$expression_of_mass_accuracy[which(instrument_setups$sample_id==files$sample_id[w])]
     input$Accuracy_MS_mDa_POS<-instrument_setups$accuracy_full_scan_ms[which(instrument_setups$sample_id==files$sample_id[w])]

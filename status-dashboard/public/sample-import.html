@@ -217,7 +217,9 @@
             border: 2px dashed var(--tblr-primary, #95c4e0); border-radius: var(--tblr-border-radius-lg, 0.75rem); padding: 1.1rem;
             text-align: center; color: var(--tblr-secondary-color, #5a7a8c); background: var(--tblr-bg-surface-secondary, #f5fafe);
             transition: all 0.15s; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
         }
+        .dropzone svg, .dropzone i { display: block; margin: 0 auto; }
         .dropzone p { margin-top: 0.35rem; font-size: 0.85rem; }
         .dropzone.dragover {
             border-color: var(--tblr-primary, #3498db); background: #e7f3fb; color: var(--tblr-primary, #094d77);

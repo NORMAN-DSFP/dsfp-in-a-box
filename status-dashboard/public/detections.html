@@ -92,6 +92,67 @@
         .clear-filter-btn:hover {
             background: color-mix(in srgb, var(--tblr-secondary, #95a5a6) 88%, black);
         }
+
+        .filter-controls {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+            gap: 1rem;
+            align-items: end;
+            margin-bottom: 1.25rem;
+            padding: 1rem;
+            background: var(--tblr-bg-surface-secondary, #f8f9fa);
+            border: 1px solid var(--tblr-border-color, #dfe6ec);
+            border-radius: var(--tblr-border-radius, 0.5rem);
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            min-width: 0;
+        }
+
+        .filter-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: var(--tblr-secondary-color, #5a6b78);
+        }
+
+        .filter-select {
+            width: 100%;
+            height: 36px;
+            padding: 0.35rem 0.6rem;
+            border: 1px solid var(--tblr-border-color, #ced4da);
+            border-radius: var(--tblr-border-radius, 0.4rem);
+            background: var(--tblr-card-bg, #fff);
+            color: var(--tblr-body-color, #2c3e50);
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+
+        .filter-actions {
+            display: flex;
+            align-items: flex-end;
+        }
+
+        .filter-actions .clear-filter-btn {
+            height: 36px;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 900px) {
+            .filter-controls {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 600px) {
+            .filter-controls {
+                grid-template-columns: 1fr;
+            }
+        }
         
         .view-toggle-container {
             display: inline-flex;
@@ -423,17 +484,29 @@
             <div class="section-content">
                 <!-- Filter Controls -->
                 <div class="filter-controls">
-                    <span class="filter-label">Filter by Sample:</span>
-                    <select id="sampleFilter" class="filter-select" onchange="filterBySample()">
-                        <option value="">All Samples</option>
-                    </select><br/>
-                    <span class="filter-label">Filter by Result:</span>
-                    <select id="detectionFilter" class="filter-select" onchange="filterByDetection()">
-                        <option value="all">All</option>
-                        <option value="true">Detects Only</option>
-                        <option value="false">Non-detects Only</option>
-                    </select>
-                    <button class="clear-filter-btn" onclick="clearFilter()">Clear Filter</button>
+                    <div class="filter-group">
+                        <label class="filter-label" for="collectionFilter">Filter by Collection</label>
+                        <select id="collectionFilter" class="filter-select" onchange="filterByCollection()">
+                            <option value="">All Collections</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label class="filter-label" for="sampleFilter">Filter by Sample</label>
+                        <select id="sampleFilter" class="filter-select" onchange="filterBySample()">
+                            <option value="">All Samples</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label class="filter-label" for="detectionFilter">Filter by Result</label>
+                        <select id="detectionFilter" class="filter-select" onchange="filterByDetection()">
+                            <option value="all">All</option>
+                            <option value="true">Detects Only</option>
+                            <option value="false">Non-detects Only</option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button class="clear-filter-btn" onclick="clearFilter()">Clear Filters</button>
+                    </div>
                 </div>
 
                 <div id="detectionsContainer">
@@ -457,17 +530,22 @@
         let allDetections = [];
         let allSamples = [];
         let currentFilter = null;
+        let currentCollectionFilter = null;
         let currentDetectionFilter = 'all';
         let currentView = 'table';
 
         // Initialize page
         async function initializePage() {
-            // Check for URL parameter
+            // Check for URL parameters
             const urlParams = new URLSearchParams(window.location.search);
             const sampleIdParam = urlParams.get('sample_id');
+            const collectionIdParam = urlParams.get('collection_id');
             
             if (sampleIdParam) {
                 currentFilter = sampleIdParam;
+            }
+            if (collectionIdParam) {
+                currentCollectionFilter = collectionIdParam;
             }
 
             await loadSamples();
@@ -475,7 +553,7 @@
             updateViewButtons();
         }
 
-        // Load samples for filter dropdown
+        // Load samples for filter dropdowns
         async function loadSamples() {
             try {
                 const response = await fetch('/api/tracking/files');
@@ -483,6 +561,7 @@
                 
                 if (data.success) {
                     allSamples = data.files || [];
+                    populateCollectionFilter();
                     populateSampleFilter();
                 }
             } catch (error) {
@@ -490,15 +569,57 @@
             }
         }
 
-        // Populate sample filter dropdown
+        // Populate collection filter dropdown from tracked samples
+        function populateCollectionFilter() {
+            const collectionSelect = document.getElementById('collectionFilter');
+            if (!collectionSelect) return;
+
+            collectionSelect.innerHTML = '<option value="">All Collections</option>';
+
+            const collectionsMap = new Map();
+            allSamples.forEach(sample => {
+                const cid = sample.collection_id != null ? String(sample.collection_id).trim() : '';
+                if (!cid || cid === 'Unknown') return;
+                const existing = collectionsMap.get(cid);
+                const title = sample.collection_title && String(sample.collection_title).trim();
+                if (!existing) {
+                    collectionsMap.set(cid, title || '');
+                } else if (!existing && title) {
+                    collectionsMap.set(cid, title);
+                }
+            });
+
+            const sortedEntries = Array.from(collectionsMap.entries()).sort((a, b) => {
+                const numA = parseInt(a[0], 10);
+                const numB = parseInt(b[0], 10);
+                if (!Number.isNaN(numA) && !Number.isNaN(numB)) return numA - numB;
+                return a[0].localeCompare(b[0]);
+            });
+
+            sortedEntries.forEach(([cid, title]) => {
+                const option = document.createElement('option');
+                option.value = cid;
+                option.textContent = title ? `${title} (${cid})` : `Collection ${cid}`;
+                if (currentCollectionFilter && currentCollectionFilter === cid) {
+                    option.selected = true;
+                }
+                collectionSelect.appendChild(option);
+            });
+        }
+
+        // Populate sample filter dropdown (scoped to selected collection if any)
         function populateSampleFilter() {
             const filterSelect = document.getElementById('sampleFilter');
             
             // Clear existing options except "All Samples"
             filterSelect.innerHTML = '<option value="">All Samples</option>';
             
+            const samplesToShow = currentCollectionFilter
+                ? allSamples.filter(s => String(s.collection_id || '') === String(currentCollectionFilter))
+                : allSamples;
+
             // Add sample options
-            allSamples.forEach(sample => {
+            samplesToShow.forEach(sample => {
                 const option = document.createElement('option');
                 option.value = sample.sample_id;
                 option.textContent = `${sample.short_name || 'Unknown'} (${sample.sample_id})`;
@@ -518,6 +639,9 @@
                 document.getElementById('heatmapViewContainer').innerHTML = '<div class="loading">🔍 Loading heatmap...</div>';
                 
                 const params = new URLSearchParams();
+                if (currentCollectionFilter) {
+                    params.set('collection_id', currentCollectionFilter);
+                }
                 if (currentFilter) {
                     params.set('sample_id', currentFilter);
                 }
@@ -868,24 +992,33 @@
             document.getElementById('heatmapViewBtn').classList.toggle('active', currentView === 'heatmap');
         }
 
+        // Filter by collection
+        function filterByCollection() {
+            const collectionSelect = document.getElementById('collectionFilter');
+            const selectedValue = collectionSelect.value;
+
+            currentCollectionFilter = selectedValue || null;
+
+            // Reset selected sample if it does not belong to the chosen collection
+            if (currentCollectionFilter && currentFilter) {
+                const sample = allSamples.find(s => String(s.sample_id) === String(currentFilter));
+                if (!sample || String(sample.collection_id || '') !== String(currentCollectionFilter)) {
+                    currentFilter = null;
+                }
+            }
+
+            populateSampleFilter();
+            syncFilterUrlParams();
+            loadDetections();
+        }
+
         // Filter by sample
         function filterBySample() {
             const filterSelect = document.getElementById('sampleFilter');
             const selectedValue = filterSelect.value;
             
             currentFilter = selectedValue || null;
-            
-            // Update URL parameter
-            if (currentFilter) {
-                const url = new URL(window.location);
-                url.searchParams.set('sample_id', currentFilter);
-                window.history.pushState({}, '', url);
-            } else {
-                const url = new URL(window.location);
-                url.searchParams.delete('sample_id');
-                window.history.pushState({}, '', url);
-            }
-            
+            syncFilterUrlParams();
             loadDetections();
         }
 
@@ -896,18 +1029,32 @@
             loadDetections();
         }
 
+        function syncFilterUrlParams() {
+            const url = new URL(window.location);
+            if (currentCollectionFilter) {
+                url.searchParams.set('collection_id', currentCollectionFilter);
+            } else {
+                url.searchParams.delete('collection_id');
+            }
+            if (currentFilter) {
+                url.searchParams.set('sample_id', currentFilter);
+            } else {
+                url.searchParams.delete('sample_id');
+            }
+            window.history.pushState({}, '', url);
+        }
+
         // Clear filter
         function clearFilter() {
+            currentCollectionFilter = null;
             currentFilter = null;
             currentDetectionFilter = 'all';
+            document.getElementById('collectionFilter').value = '';
+            populateSampleFilter();
             document.getElementById('sampleFilter').value = '';
             document.getElementById('detectionFilter').value = 'all';
             
-            // Clear URL parameter
-            const url = new URL(window.location);
-            url.searchParams.delete('sample_id');
-            window.history.pushState({}, '', url);
-            
+            syncFilterUrlParams();
             loadDetections();
         }
 

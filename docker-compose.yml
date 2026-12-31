@@ -1,20 +1,19 @@
+version: '3.8'
+
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch-wolfi:9.0.0
     container_name: elasticsearch
-    mem_limit: 2g
-    restart: unless-stopped
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
       - http.max_content_length=100mb
-      - ES_JAVA_OPTS=-Xms1g -Xmx1g
     ports:
-      - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
+      - "${ELASTICSEARCH_PORT:-9200}:${ELASTICSEARCH_PORT:-9200}"
     volumes:
       - esdata:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9200"]
+      test: ["CMD", "curl", "-f", "http://localhost:${ELASTICSEARCH_PORT:-9200}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -28,7 +27,7 @@ services:
       elasticsearch:
         condition: service_healthy
     environment:
-      - ELASTIC_URL=http://elasticsearch:9200
+      - ELASTIC_URL=http://elasticsearch:${ELASTICSEARCH_PORT:-9200}
     volumes:
       - appdata:/mnt/data
     restart: "no"  # Run once and exit
@@ -36,18 +35,16 @@ services:
   models-semiquantification:
     build: ./models/semiquantification
     container_name: dsfp-semiquantification
-    restart: unless-stopped
     ports:
-      - "127.0.0.1:${SEMIQUANTIFICATION_PORT:-8001}:8001"
+      - "${SEMIQUANTIFICATION_PORT:-8001}:${SEMIQUANTIFICATION_PORT:-8001}"
     env_file:
       - ./.env
 
   models-spectral-similarity:
     build: ./models/spectral-similarity
     container_name: dsfp-spectral-similarity
-    restart: unless-stopped
     ports:
-      - "127.0.0.1:${SPECTRAL_SIMILARITY_PORT:-8002}:8002"
+      - "${SPECTRAL_SIMILARITY_PORT:-8002}:${SPECTRAL_SIMILARITY_PORT:-8002}"
     env_file:
       - ./.env
     volumes:
@@ -56,9 +53,8 @@ services:
   models-screening-service:
     build: ./models/screening-service
     container_name: dsfp-screening-service
-    restart: unless-stopped
     ports:
-      - "127.0.0.1:${SCREENING_SERVICE_PORT:-8003}:8003"
+      - "${SCREENING_SERVICE_PORT:-8003}:${SCREENING_SERVICE_PORT:-8003}"
     env_file:
       - ./.env
     volumes:
@@ -68,6 +64,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     command: ["uvicorn", "screening_service:app", "--host", "0.0.0.0", "--port", "8003", "--reload"]
     depends_on:
+      - elasticsearch
       - models-semiquantification
       - models-spectral-similarity
       - models-genform
@@ -91,6 +88,8 @@ services:
       - appdata:/app/appdata  # Access to internal container data
       - appdata:/data  # Access to DuckDB tracking database
       - ./status-dashboard/server.js:/app/server.js
+      - ./status-dashboard/dsfp-updater.js:/app/dsfp-updater.js
+      - .:/repo
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:${STATUS_DASHBOARD_PORT:-9000}/api/system"]
@@ -102,7 +101,6 @@ services:
   models-genform:
     build: ./models/genform
     container_name: dsfp-genform
-    restart: unless-stopped
     env_file:
       - ./.env
     volumes:

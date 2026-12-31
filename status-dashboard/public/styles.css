@@ -33,6 +33,7 @@ body {
 .header {
     background: linear-gradient(#076196);
     color: var(--tblr-white, #fff);
+    --tblr-heading-color: var(--tblr-white, #fff);
     padding: 1rem 2rem;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -51,6 +52,7 @@ body {
 .header h1 {
     font-size: 1.8rem;
     font-weight: 500;
+    color: var(--tblr-white, #fff);
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -118,10 +120,19 @@ body {
 .section-header {
     background: linear-gradient(135deg, var(--tblr-primary, #076196), #0b4f75);
     color: var(--tblr-white, #fff);
+    --tblr-heading-color: var(--tblr-white, #fff);
     padding: 1rem 2rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
+}
+
+.section-header h1,
+.section-header h2,
+.section-header h3,
+.section-header h4 {
+    color: var(--tblr-white, #fff);
+    margin: 0;
 }
 
 .section-header h2 {
@@ -129,6 +140,12 @@ body {
     align-items: center;
     gap: 0.5rem;
     font-weight: 500;
+}
+
+.section-header svg,
+.header h1 svg {
+    color: inherit;
+    stroke: currentColor;
 }
 
 .section-content {
@@ -392,6 +409,10 @@ tr:hover {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+}
+
+.info-box h4 {
+    margin-top: 1.5rem;
 }
 
 .info-box p {

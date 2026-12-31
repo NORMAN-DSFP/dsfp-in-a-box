@@ -258,14 +258,14 @@
             font-family: 'Rubik', sans-serif; color: #2c3e50;
         }
         .dsfp-modal-header {
-            background: #076196; color: white; padding: 0.9rem 1.2rem;
+            background: #076196; color: white; --tblr-heading-color: #fff; padding: 0.9rem 1.2rem;
             display: flex; justify-content: space-between; align-items: center;
         }
         .dsfp-modal-header h3 {
-            margin: 0; font-size: 1.05rem; font-weight: 500;
+            margin: 0; font-size: 1.05rem; font-weight: 500; color: white;
             display: flex; align-items: center; gap: 0.5rem;
         }
-        .dsfp-modal-header i { width: 18px; height: 18px; }
+        .dsfp-modal-header i, .dsfp-modal-header svg { width: 18px; height: 18px; color: inherit; stroke: currentColor; }
         .dsfp-modal-close {
             background: transparent; color: white; border: 0; font-size: 1.4rem;
             line-height: 1; cursor: pointer; padding: 0 0.3rem;
@@ -348,6 +348,13 @@
         observer.observe(document.documentElement, { childList: true, subtree: true });
 
         refresh();
+
+        // Load the version-check & safe-update banner script once across all pages.
+        if (!window.DsfpUpdater && !document.querySelector('script[src="dsfp-updater.js"]')) {
+            const s = document.createElement('script');
+            s.src = 'dsfp-updater.js';
+            document.head.appendChild(s);
+        }
     }
 
     if (document.readyState === 'loading') {
